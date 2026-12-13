@@ -203,6 +203,7 @@ details.box b{font-weight:600;color:var(--gold)}
     </nav>
 
     <div class="panel" id="tab-play">
+      <div class="btn bonus" id="eventBanner" hidden style="cursor:default"></div>
       <button class="btn bonus" id="bBonus" hidden>Tagesbonus abholen<small>+50 Münzen</small></button>
       <button class="btn big" id="bContinue" hidden>Fortsetzen<small id="contSub"></small></button>
       <h3>Modus</h3>
@@ -364,19 +365,23 @@ const RIVALS=[
 ];
 const RIVAL=id=>RIVALS.find(r=>r.id===id)||RIVALS[0];
 const CAMPAIGN=[
-  {rival:'kalle',diff:0,rounds:3,target:30,coins:30},
+  {rival:'kalle',diff:0,rounds:3,target:30,coins:30,reward:'feuerball'},
   {rival:'kalle',diff:0,rounds:3,target:40,coins:30},
-  {rival:'mira',diff:0,rounds:3,target:45,coins:35},
+  {rival:'mira',diff:0,rounds:3,target:45,coins:35,reward:'pinsel'},
   {rival:'mira',diff:1,rounds:3,target:50,coins:40},
-  {rival:'bruno',diff:1,rounds:3,target:55,coins:40},
+  {rival:'bruno',diff:1,rounds:3,target:55,coins:40,reward:'doppelzug'},
   {rival:'bruno',diff:1,rounds:5,target:75,coins:50},
-  {rival:'kalle',diff:1,rounds:5,target:85,coins:50},
+  {rival:'kalle',diff:1,rounds:5,target:85,coins:50,reward:'raketen'},
   {rival:'mira',diff:2,rounds:5,target:95,coins:60},
-  {rival:'gm',diff:1,rounds:5,target:100,coins:60},
-  {rival:'bruno',diff:2,rounds:5,target:110,coins:70},
-  {rival:'gm',diff:2,rounds:5,target:125,coins:80},
-  {rival:'gm',diff:2,rounds:7,target:160,coins:100},
+  {rival:'gm',diff:1,rounds:5,target:100,coins:60,reward:'bollwerk'},
+  {rival:'bruno',diff:2,rounds:5,target:110,coins:70,reward:'bomber'},
+  {rival:'gm',diff:2,rounds:5,target:125,coins:80,reward:'regenbogen'},
+  {rival:'gm',diff:2,rounds:7,target:160,coins:100,reward:'meisterschlag'},
 ];
+const EVENTS=[
+  {id:'winter2026',name:'Winterzauber',icon:'❄️',from:'2026-12-01',to:'2026-12-31',skin:'ice',bonusMult:1.5},
+];
+function activeEvent(){const d=today();return EVENTS.find(e=>d>=e.from&&d<=e.to)||null}
 const ACH=[
   {id:'win1',name:'Erster Sieg',text:'Gewinne ein Duell.'},
   {id:'win10',name:'Seriensieger',text:'Gewinne 10 Duelle.'},
@@ -930,16 +935,19 @@ function endGame(){
   const A=st.p[0],B=st.p[1],a=A.score,b=B.score;
   const w=st.forfeit!=null?1-st.forfeit:a>b?0:b>a?1:-1;
   const rewards=[];let next=null,campPassed=false,campStars=0;
+  const EV=activeEvent(),mult=EV?EV.bonusMult:1;
   if(st.mode==='campaign'){
     const lv=st.cfg.level,L=CAMPAIGN[lv-1];
     campPassed=a>=L.target;campStars=a>=L.target*1.5?3:a>=L.target*1.25?2:campPassed?1:0;
     const S=PF.stats;S.games++;if(campPassed)S.wins++;else S.losses++;
     S.best=Math.max(S.best,a);S.points+=a;S.chain=Math.max(S.chain,A.gs.maxChain);S.specials+=A.gs.specials;
-    const coins=campPassed?L.coins+campStars*10:12,xp=(campPassed?90:25)+Math.round(a/6);
+    const coins=Math.round((campPassed?L.coins+campStars*10:12)*mult),xp=(campPassed?90:25)+Math.round(a/6);
     if(campPassed){
       PF.campaign.level=Math.max(PF.campaign.level,lv+1);
-      const prev=PF.campaign.stars[lv]||0;if(campStars>prev)PF.campaign.stars[lv]=campStars;
+      const prev=PF.campaign.stars[lv]||0,firstClear=prev===0;
+      if(campStars>prev)PF.campaign.stars[lv]=campStars;
       rewards.push(`${'★'.repeat(campStars)}${'☆'.repeat(3-campStars)} Level ${lv} geschafft!`);
+      if(firstClear&&L.reward){PF.owned[L.reward]=(PF.owned[L.reward]||0)+1;rewards.push(`Neue Karte: ${CARD[L.reward].name}`);checkCollection()}
       const done=Object.keys(PF.campaign.stars).length;if(done>=3)unlock('campaign3');if(lv>=CAMPAIGN.length)unlock('campaignAll');if(campStars>=3)unlock('campaign3s');
     }else rewards.push(`Ziel verfehlt: ${L.target} Punkte nötig`);
     if(a>=150)unlock('p50');if(a>=250)unlock('p80');
@@ -949,7 +957,7 @@ function endGame(){
   }else if(st.mode!=='duo'){
     const S=PF.stats;S.games++;if(w===-1)S.draws++;else if(w===0)S.wins++;else S.losses++;
     S.best=Math.max(S.best,a);S.points+=a;S.chain=Math.max(S.chain,A.gs.maxChain);S.specials+=A.gs.specials;
-    let coins=w===0?50+st.diff*15:w===-1?25:15;const xp=(w===0?100:40)+Math.round(a/5);
+    let coins=Math.round((w===0?50+st.diff*15:w===-1?25:15)*mult);const xp=(w===0?100:40)+Math.round(a/5);
     if(st.mode==='tourney'&&w===0){if((st.cfg.stage||0)<2)next='tourney';else{coins+=150;S.tourneys++;unlock('tourney');rewards.push('Turniersieg!')}}
     if(st.mode==='daily'){S.daily++;unlock('daily');const best=PF.daily.best[today()]||0;if(a>best){PF.daily.best[today()]=a;rewards.push('Neuer Tagesbestwert')}if(PF.daily.played!==today()){PF.daily.played=today();coins+=40;rewards.push('Tagesbrett +40')}}
     if(w===0)unlock('win1');if(S.wins>=10)unlock('win10');if(a>=150)unlock('p50');if(a>=250)unlock('p80');
@@ -958,6 +966,7 @@ function endGame(){
     rewards.unshift(`+${coins} Münzen`,`+${xp} EP`);if(lv)rewards.push(`Level ${lv}!`);
     persist();
   }
+  if(EV&&st.mode!=='duo')rewards.push(`${EV.icon} ${EV.name}: Münzen +${Math.round((mult-1)*100)}%`);
   const title=st.mode==='campaign'?(campPassed?'Level geschafft!':'Ziel verfehlt'):st.mode==='duo'?(w===-1?'Unentschieden':`${st.p[w].name} gewinnt`):(w===0?'Gewonnen!':w===1?'Verloren':'Unentschieden');
   $('eTitle').textContent=st.forfeit!=null&&st.mode!=='duo'&&st.mode!=='campaign'?'Aufgegeben':title;
   $('eScore').textContent=st.mode==='campaign'?`${a} / ${CAMPAIGN[st.cfg.level-1].target} Punkte`:`${a} : ${b}`;
@@ -1156,9 +1165,11 @@ const SKINS={
   wood:{frame:['#8a4d2b','#5e341d','#3a1f11'],tex:'grain',well:'#061e18',cells:['#0f3a2e','#144636']},
   marble:{frame:['#f2ece3','#cfc7bc','#9f978c'],tex:'veins',well:'#1d2230',cells:['#2f3646','#384052']},
   night:{frame:['#33467e','#1d2850','#0e1530'],tex:'stars',well:'#050914',cells:['#0f1830','#141f3c']},
+  ice:{frame:['#eaf6ff','#bfe3fb','#7fb3d9'],tex:'stars',well:'#0a2235',cells:['#13334d','#1b3f5c']},
 };
 function buildBg(){
-  const sk=SKINS[PF.settings.skin]||SKINS.wood;
+  const EV=activeEvent();
+  const sk=SKINS[EV?EV.skin:PF.settings.skin]||SKINS.wood;
   bg=document.createElement('canvas');bg.width=Math.round(S*dpr);bg.height=Math.round(S*dpr);
   const b=bg.getContext('2d');if(!b)return;b.setTransform(dpr,0,0,dpr,0,0);
   b.save();b.shadowColor='rgba(0,0,0,.5)';b.shadowBlur=18;b.shadowOffsetY=8;rr(b,2,2,S-4,S-4,S*.05);b.fillStyle=sk.frame[2];b.fill();b.restore();
@@ -1595,6 +1606,11 @@ function renderMenu(){
 }
 function renderPlay(){
   const m=PF.menu;
+  const EV=activeEvent(),evB=$('eventBanner');
+  if(EV){
+    const days=Math.max(0,Math.ceil((new Date(EV.to+'T23:59:59')-new Date())/86400000));
+    evB.hidden=false;evB.innerHTML=`${EV.icon} ${EV.name}<small>Eisbrett-Design · +${Math.round((EV.bonusMult-1)*100)}% Münzen aus Duellen · noch ${days} ${days===1?'Tag':'Tage'}</small>`;
+  }else evB.hidden=true;
   $('bBonus').hidden=PF.daily.bonus===today();
   const sv=PF.save;$('bContinue').hidden=!sv;
   if(sv){const s=sv.st;$('contSub').textContent=`${s.mode==='duo'?'Zwei Spieler':s.mode==='daily'?'Tagesbrett':s.mode==='tourney'?'Turnier':'Gegen '+s.p[1].name} · Runde ${Math.min(s.round,s.rounds)}/${s.rounds} · ${s.p[0].score}:${s.p[1].score}`}
@@ -1607,7 +1623,8 @@ function renderPlay(){
     const camp=PF.campaign;if(!m.campaignLevel||m.campaignLevel>camp.level)m.campaignLevel=camp.level;
     $('campaignLevels').innerHTML=CAMPAIGN.map((lv,i)=>{
       const n=i+1,unlocked=n<=camp.level,stars=camp.stars[n]||0,R=RIVAL(lv.rival);
-      return`<button class="opt" data-lv="${n}" aria-pressed="${m.campaignLevel===n}" ${unlocked?'':'disabled'}><span class="ava" style="background:${R.col}">${unlocked?n:'🔒'}</span><div><b>Level ${n} · ${esc(R.short)}</b><small>Ziel: ${lv.target} Punkte, ${lv.rounds} Runden${unlocked?` · ${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`:''}</small></div></button>`;
+      const giftTxt=lv.reward&&stars===0?` · 🎁 ${esc(CARD[lv.reward].name)}`:'';
+      return`<button class="opt" data-lv="${n}" aria-pressed="${m.campaignLevel===n}" ${unlocked?'':'disabled'}><span class="ava" style="background:${R.col}">${unlocked?n:'🔒'}</span><div><b>Level ${n} · ${esc(R.short)}</b><small>Ziel: ${lv.target} Punkte, ${lv.rounds} Runden${unlocked?` · ${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`:''}${giftTxt}</small></div></button>`;
     }).join('');
     $('campaignLevels').querySelectorAll('button').forEach(b=>b.onclick=()=>{m.campaignLevel=+b.dataset.lv;persist();renderPlay()});
   }
