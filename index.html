@@ -49,6 +49,7 @@ p{margin:0}
 button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{flex:1 1 0;min-width:0;font:inherit;font-weight:600;padding:9px 8px;border-radius:10px;border:2px solid color-mix(in srgb,var(--cream) 18%,transparent);background:transparent;color:var(--cream);cursor:pointer}
+#segMode button{flex:1 1 92px}
 .seg button[aria-pressed="true"]{background:var(--cream);color:var(--wood-dk);border-color:var(--cream)}
 .toggle{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;background:color-mix(in srgb,var(--cream) 6%,transparent);cursor:pointer}
 .toggle input{width:20px;height:20px;accent-color:var(--gold);flex:none}
@@ -205,8 +206,9 @@ details.box b{font-weight:600;color:var(--gold)}
       <button class="btn bonus" id="bBonus" hidden>Tagesbonus abholen<small>+50 Münzen</small></button>
       <button class="btn big" id="bContinue" hidden>Fortsetzen<small id="contSub"></small></button>
       <h3>Modus</h3>
-      <div class="seg" id="segMode"><button data-v="rival">Rivale</button><button data-v="tourney">Turnier</button><button data-v="daily">Tagesbrett</button><button data-v="duo">2 Spieler</button></div>
+      <div class="seg" id="segMode"><button data-v="rival">Rivale</button><button data-v="campaign">Kampagne</button><button data-v="tourney">Turnier</button><button data-v="daily">Tagesbrett</button><button data-v="duo">2 Spieler</button></div>
       <p class="modeDesc" id="modeDesc"></p>
+      <div id="campaignBox" class="panel" hidden><h3>Level</h3><div class="rivals" id="campaignLevels"></div></div>
       <div id="rivalBox" class="panel"><h3>Rivale</h3><div class="rivals" id="rivals"></div></div>
       <div class="row2">
         <div id="diffBox"><h3>Schwierigkeit</h3><div class="seg" id="segDiff"><button data-v="0">Leicht</button><button data-v="1">Normal</button><button data-v="2">Schwer</button></div></div>
@@ -361,6 +363,20 @@ const RIVALS=[
   {id:'gm',name:'Großmeisterin Vera',short:'Vera',style:'master',booster:'gewitter',col:'#2f7f86',desc:'Rechnet Kettenreaktionen voraus.'},
 ];
 const RIVAL=id=>RIVALS.find(r=>r.id===id)||RIVALS[0];
+const CAMPAIGN=[
+  {rival:'kalle',diff:0,rounds:3,target:30,coins:30},
+  {rival:'kalle',diff:0,rounds:3,target:40,coins:30},
+  {rival:'mira',diff:0,rounds:3,target:45,coins:35},
+  {rival:'mira',diff:1,rounds:3,target:50,coins:40},
+  {rival:'bruno',diff:1,rounds:3,target:55,coins:40},
+  {rival:'bruno',diff:1,rounds:5,target:75,coins:50},
+  {rival:'kalle',diff:1,rounds:5,target:85,coins:50},
+  {rival:'mira',diff:2,rounds:5,target:95,coins:60},
+  {rival:'gm',diff:1,rounds:5,target:100,coins:60},
+  {rival:'bruno',diff:2,rounds:5,target:110,coins:70},
+  {rival:'gm',diff:2,rounds:5,target:125,coins:80},
+  {rival:'gm',diff:2,rounds:7,target:160,coins:100},
+];
 const ACH=[
   {id:'win1',name:'Erster Sieg',text:'Gewinne ein Duell.'},
   {id:'win10',name:'Seriensieger',text:'Gewinne 10 Duelle.'},
@@ -374,6 +390,9 @@ const ACH=[
   {id:'col10',name:'Sammler',text:'Besitze 10 verschiedene Karten.'},
   {id:'colall',name:'Vollständiges Album',text:'Besitze alle 16 Karten.'},
   {id:'daily',name:'Tagwerk',text:'Spiele eine Tagesherausforderung.'},
+  {id:'campaign3',name:'Aufsteiger',text:'Schließe 3 Kampagnenlevel ab.'},
+  {id:'campaignAll',name:'Kampagnenmeister',text:'Schließe alle Kampagnenlevel ab.'},
+  {id:'campaign3s',name:'Perfektionist',text:'Erreiche 3 Sterne in einem Kampagnenlevel.'},
 ];
 const ACHM=Object.fromEntries(ACH.map(a=>[a.id,a]));
 const PACKS=[
@@ -396,7 +415,8 @@ const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMont
 function defProfile(){return{coins:150,xp:0,owned:{feuerball:1,blitz:1,pinsel:1,werkzeug:1,doppelzug:1},deck:['feuerball','blitz','doppelzug'],
   stats:{games:0,wins:0,losses:0,draws:0,best:0,points:0,chain:0,specials:0,cards:0,tourneys:0,daily:0},ach:{},
   settings:{sound:true,shake:true,fast:false,contrast:false,hints:true,skin:'wood',fx:true},
-  menu:{mode:'rival',rival:'kalle',diff:1,rounds:5,booster:'farbsturm',timer:true,classic:true},daily:{bonus:'',played:'',best:{}},tut:false,save:null}}
+  menu:{mode:'rival',rival:'kalle',diff:1,rounds:5,booster:'farbsturm',timer:true,classic:true,campaignLevel:1},daily:{bonus:'',played:'',best:{}},
+  campaign:{level:1,stars:{}},tut:false,save:null}}
 function deepMerge(d,o){for(const k in o){if(o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k])&&d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k]))deepMerge(d[k],o[k]);else d[k]=o[k]}return d}
 function loadProfile(){try{const s=localStorage.getItem(KEY);if(s)return deepMerge(defProfile(),JSON.parse(s))}catch(e){}return defProfile()}
 let PF=loadProfile();
@@ -909,8 +929,24 @@ function endGame(){
   st.over=true;busy=false;clearSave();
   const A=st.p[0],B=st.p[1],a=A.score,b=B.score;
   const w=st.forfeit!=null?1-st.forfeit:a>b?0:b>a?1:-1;
-  const rewards=[];let next=null;
-  if(st.mode!=='duo'){
+  const rewards=[];let next=null,campPassed=false,campStars=0;
+  if(st.mode==='campaign'){
+    const lv=st.cfg.level,L=CAMPAIGN[lv-1];
+    campPassed=a>=L.target;campStars=a>=L.target*1.5?3:a>=L.target*1.25?2:campPassed?1:0;
+    const S=PF.stats;S.games++;if(campPassed)S.wins++;else S.losses++;
+    S.best=Math.max(S.best,a);S.points+=a;S.chain=Math.max(S.chain,A.gs.maxChain);S.specials+=A.gs.specials;
+    const coins=campPassed?L.coins+campStars*10:12,xp=(campPassed?90:25)+Math.round(a/6);
+    if(campPassed){
+      PF.campaign.level=Math.max(PF.campaign.level,lv+1);
+      const prev=PF.campaign.stars[lv]||0;if(campStars>prev)PF.campaign.stars[lv]=campStars;
+      rewards.push(`${'★'.repeat(campStars)}${'☆'.repeat(3-campStars)} Level ${lv} geschafft!`);
+      const done=Object.keys(PF.campaign.stars).length;if(done>=3)unlock('campaign3');if(lv>=CAMPAIGN.length)unlock('campaignAll');if(campStars>=3)unlock('campaign3s');
+    }else rewards.push(`Ziel verfehlt: ${L.target} Punkte nötig`);
+    if(a>=150)unlock('p50');if(a>=250)unlock('p80');
+    PF.coins+=coins;const lvu=addXp(xp);
+    rewards.unshift(`+${coins} Münzen`,`+${xp} EP`);if(lvu)rewards.push(`Level ${lvu}!`);
+    persist();
+  }else if(st.mode!=='duo'){
     const S=PF.stats;S.games++;if(w===-1)S.draws++;else if(w===0)S.wins++;else S.losses++;
     S.best=Math.max(S.best,a);S.points+=a;S.chain=Math.max(S.chain,A.gs.maxChain);S.specials+=A.gs.specials;
     let coins=w===0?50+st.diff*15:w===-1?25:15;const xp=(w===0?100:40)+Math.round(a/5);
@@ -922,16 +958,23 @@ function endGame(){
     rewards.unshift(`+${coins} Münzen`,`+${xp} EP`);if(lv)rewards.push(`Level ${lv}!`);
     persist();
   }
-  const title=st.mode==='duo'?(w===-1?'Unentschieden':`${st.p[w].name} gewinnt`):(w===0?'Gewonnen!':w===1?'Verloren':'Unentschieden');
-  $('eTitle').textContent=st.forfeit!=null&&st.mode!=='duo'?'Aufgegeben':title;
-  $('eScore').textContent=`${a} : ${b}`;
+  const title=st.mode==='campaign'?(campPassed?'Level geschafft!':'Ziel verfehlt'):st.mode==='duo'?(w===-1?'Unentschieden':`${st.p[w].name} gewinnt`):(w===0?'Gewonnen!':w===1?'Verloren':'Unentschieden');
+  $('eTitle').textContent=st.forfeit!=null&&st.mode!=='duo'&&st.mode!=='campaign'?'Aufgegeben':title;
+  $('eScore').textContent=st.mode==='campaign'?`${a} / ${CAMPAIGN[st.cfg.level-1].target} Punkte`:`${a} : ${b}`;
   const rows=[['Punkte','points'],['Längste Kette','maxChain'],['Spezialsteine','specials'],['Extrazüge','extras'],['Gespielte Karten','cards']];
   $('eSum').innerHTML=`<thead><tr><th></th><th>${esc(A.name)}</th><th>${esc(B.name.split(' ').slice(-1)[0])}</th></tr></thead><tbody>${rows.map(([l,k])=>`<tr><td>${l}</td><td>${k==='points'?A.score:A.gs[k]}</td><td>${k==='points'?B.score:B.gs[k]}</td></tr>`).join('')}</tbody>`;
   $('eRewards').innerHTML=rewards.map(r=>`<span>${esc(r)}</span>`).join('');
-  $('eMain').textContent=next==='tourney'?`Turnierspiel ${(st.cfg.stage||0)+2} von 3`:st.mode==='tourney'?'Neues Turnier':st.mode==='daily'?'Nochmal versuchen':'Revanche';
-  const cfg=st.cfg;$('eMain').onclick=()=>{if(next==='tourney')startGame({...cfg,stage:(cfg.stage||0)+1});else startGame({...cfg,stage:0})};
-  const humanWon=st.mode==='duo'?w!==-1:w===0;
-  fx({type:'ribbon',text:st.mode==='duo'?(w===-1?'REMIS':`${st.p[w].name.toUpperCase()} SIEGT`):(w===0?'SIEG!':w===1?'NIEDERLAGE':'REMIS'),sub:`${a} : ${b}`,col:humanWon?GOLD:PCOL[1],long:true});
+  const cfg=st.cfg;
+  if(st.mode==='campaign'){
+    const lv=cfg.level,hasNext=campPassed&&lv<CAMPAIGN.length;
+    $('eMain').textContent=hasNext?'Nächstes Level':campPassed?'Kampagne gemeistert!':'Nochmal versuchen';
+    $('eMain').onclick=()=>{const tgt=hasNext?lv+1:lv,L2=CAMPAIGN[tgt-1];startGame({mode:'campaign',level:tgt,rival:L2.rival,diff:L2.diff,rounds:L2.rounds,booster:cfg.booster,timer:cfg.timer,classic:cfg.classic,stage:0})};
+  }else{
+    $('eMain').textContent=next==='tourney'?`Turnierspiel ${(st.cfg.stage||0)+2} von 3`:st.mode==='tourney'?'Neues Turnier':st.mode==='daily'?'Nochmal versuchen':'Revanche';
+    $('eMain').onclick=()=>{if(next==='tourney')startGame({...cfg,stage:(cfg.stage||0)+1});else startGame({...cfg,stage:0})};
+  }
+  const humanWon=st.mode==='campaign'?campPassed:st.mode==='duo'?w!==-1:w===0;
+  fx({type:'ribbon',text:st.mode==='campaign'?(campPassed?'ZIEL ERREICHT!':'ZIEL VERFEHLT'):st.mode==='duo'?(w===-1?'REMIS':`${st.p[w].name.toUpperCase()} SIEGT`):(w===0?'SIEG!':w===1?'NIEDERLAGE':'REMIS'),sub:st.mode==='campaign'?`${a} / ${CAMPAIGN[cfg.level-1].target}`:`${a} : ${b}`,col:humanWon?GOLD:PCOL[1],long:true});
   sfx(humanWon?'win':'lose');updateHUD();
   const g=gen;setTimeout(()=>{if(g!==gen)return;$('ovEnd').hidden=false;$('eMain').focus();if(humanWon)confetti()},1600);
 }
@@ -945,7 +988,7 @@ const controller=()=>st.mode==='duo'?cur():st.p[0];
 function updateHUD(){
   if(!st)return;
   const[A,B]=st.p;
-  $('modeTag').textContent=st.mode==='duo'?'Zwei Spieler':st.mode==='daily'?`Tagesbrett · ${today()}`:st.mode==='tourney'?`Turnier · Spiel ${(st.cfg.stage||0)+1} von 3`:`Gegen ${B.name} · ${['Leicht','Normal','Schwer'][st.diff]}`;
+  $('modeTag').textContent=st.mode==='duo'?'Zwei Spieler':st.mode==='daily'?`Tagesbrett · ${today()}`:st.mode==='campaign'?`Kampagne · Level ${st.cfg.level} · Ziel ${CAMPAIGN[st.cfg.level-1].target}`:st.mode==='tourney'?`Turnier · Spiel ${(st.cfg.stage||0)+1} von 3`:`Gegen ${B.name} · ${['Leicht','Normal','Schwer'][st.diff]}`;
   $('srStatus').textContent=`${A.name} ${A.score}, ${B.name} ${B.score}. Runde ${Math.min(st.round,st.rounds)} von ${st.rounds}. ${st.over?'Spiel beendet':cur().name+' am Zug, '+st.moves+' Züge'}.`;
   const can=canPlay(),P=controller(),mine=can&&cur()===P;
   const bh=$('bHammer');bh.disabled=!(mine&&P.hammer>0);bh.setAttribute('aria-pressed',String(!!(st.act&&st.act.type==='hammer')));$('bHammerSub').textContent=P.hammer+'×';
@@ -1411,7 +1454,7 @@ function drawIntro(tm){
   if(vp>0){const sc=vp<1?2.6-1.6*EASE[0](vp):1;ctx.save();ctx.translate(W/2,yc-r*.2);ctx.scale(sc,sc);
     if(fxOn()){ctx.save();ctx.globalCompositeOperation='lighter';boltPath(-W*.05,-r*1.5,W*.05,r*1.5,W*.06,6);ctx.strokeStyle='#fff27a';ctx.lineWidth=4;ctx.stroke();ctx.restore()}
     text('VS',0,0,W*.14,'#fff3c4','center',true);ctx.restore()}
-  if(st.mode!=='rival')text(st.mode==='duo'?'ZWEI SPIELER':st.mode==='daily'?'TAGESBRETT':`TURNIER · SPIEL ${(st.cfg.stage||0)+1} VON 3`,W/2,H*.12,W*.045,GOLD,'center',true);
+  if(st.mode!=='rival')text(st.mode==='duo'?'ZWEI SPIELER':st.mode==='daily'?'TAGESBRETT':st.mode==='campaign'?`KAMPAGNE · LEVEL ${st.cfg.level}`:`TURNIER · SPIEL ${(st.cfg.stage||0)+1} VON 3`,W/2,H*.12,W*.045,GOLD,'center',true);
   text(`${st.rounds} Runden · 2 Züge pro Runde`,W/2,H*.78,W*.035,'#cfe3dc','center',false);
   ctx.restore();
 }
@@ -1557,8 +1600,17 @@ function renderPlay(){
   if(sv){const s=sv.st;$('contSub').textContent=`${s.mode==='duo'?'Zwei Spieler':s.mode==='daily'?'Tagesbrett':s.mode==='tourney'?'Turnier':'Gegen '+s.p[1].name} · Runde ${Math.min(s.round,s.rounds)}/${s.rounds} · ${s.p[0].score}:${s.p[1].score}`}
   segSet('segMode',m.mode);segSet('segDiff',m.diff);segSet('segRounds',m.rounds);
   const best=PF.daily.best[today()];
-  $('modeDesc').textContent={rival:'Ein Duell gegen einen Rivalen deiner Wahl.',tourney:'Drei Rivalen nacheinander, eine Niederlage und du bist raus. Turniersieg: +150 Münzen.',daily:`Das Brett des Tages gegen Großmeisterin Vera, 5 Runden.${best?` Dein Bestwert heute: ${best} Punkte.`:' Erster Versuch heute: +40 Münzen.'}`,duo:'Zwei Spieler teilen sich ein Gerät. Jeder bekommt 3 zufällige Karten, Spieler 2 einen zufälligen Booster.'}[m.mode];
-  $('rivalBox').hidden=m.mode!=='rival';$('diffBox').hidden=m.mode==='daily'||m.mode==='duo';$('roundBox').hidden=m.mode==='daily';
+  $('modeDesc').textContent={rival:'Ein Duell gegen einen Rivalen deiner Wahl.',campaign:'Steige Level für Level auf. Erreiche die Zielpunktzahl, sammle bis zu drei Sterne und schalte das nächste Level frei.',tourney:'Drei Rivalen nacheinander, eine Niederlage und du bist raus. Turniersieg: +150 Münzen.',daily:`Das Brett des Tages gegen Großmeisterin Vera, 5 Runden.${best?` Dein Bestwert heute: ${best} Punkte.`:' Erster Versuch heute: +40 Münzen.'}`,duo:'Zwei Spieler teilen sich ein Gerät. Jeder bekommt 3 zufällige Karten, Spieler 2 einen zufälligen Booster.'}[m.mode];
+  $('rivalBox').hidden=m.mode!=='rival';$('diffBox').hidden=m.mode==='daily'||m.mode==='duo'||m.mode==='campaign';$('roundBox').hidden=m.mode==='daily'||m.mode==='campaign';
+  $('campaignBox').hidden=m.mode!=='campaign';
+  if(m.mode==='campaign'){
+    const camp=PF.campaign;if(!m.campaignLevel||m.campaignLevel>camp.level)m.campaignLevel=camp.level;
+    $('campaignLevels').innerHTML=CAMPAIGN.map((lv,i)=>{
+      const n=i+1,unlocked=n<=camp.level,stars=camp.stars[n]||0,R=RIVAL(lv.rival);
+      return`<button class="opt" data-lv="${n}" aria-pressed="${m.campaignLevel===n}" ${unlocked?'':'disabled'}><span class="ava" style="background:${R.col}">${unlocked?n:'🔒'}</span><div><b>Level ${n} · ${esc(R.short)}</b><small>Ziel: ${lv.target} Punkte, ${lv.rounds} Runden${unlocked?` · ${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`:''}</small></div></button>`;
+    }).join('');
+    $('campaignLevels').querySelectorAll('button').forEach(b=>b.onclick=()=>{m.campaignLevel=+b.dataset.lv;persist();renderPlay()});
+  }
   $('boosterHead').textContent=m.mode==='duo'?'Booster von Spieler 1':'Dein Booster';
   $('rivals').innerHTML=RIVALS.map(R=>`<button class="opt" data-r="${R.id}" aria-pressed="${m.rival===R.id}"><span class="ava" style="background:${R.col}">${R.short[0]}</span><div><b>${esc(R.name)}</b><small>${esc(R.desc)} Booster: ${BOOSTERS[R.booster].name}.</small></div></button>`).join('');
   $('rivals').querySelectorAll('button').forEach(b=>b.onclick=()=>{PF.menu.rival=b.dataset.r;persist();renderPlay()});
@@ -1572,7 +1624,11 @@ $('optTimer').onchange=e=>{PF.menu.timer=e.target.checked;persist()};
 $('optClassic').onchange=e=>{PF.menu.classic=e.target.checked;persist()};
 $('bBonus').onclick=()=>{if(PF.daily.bonus===today())return;PF.daily.bonus=today();PF.coins+=50;persist();sfx('coin');toast('Tagesbonus: +50 Münzen');renderMenu()};
 $('bContinue').onclick=()=>{unlockAudio();resumeGame()};
-$('bPlay').onclick=()=>{unlockAudio();const m=PF.menu;clearSave();startGame({mode:m.mode,rival:m.rival,diff:m.diff,rounds:m.rounds,booster:m.booster,timer:m.timer,classic:m.classic!==false,stage:0,mid:Math.random()<.5?'mira':'bruno'})};
+$('bPlay').onclick=()=>{unlockAudio();const m=PF.menu;clearSave();
+  if(m.mode==='campaign'){
+    const lv=Math.min(m.campaignLevel||1,PF.campaign.level),L=CAMPAIGN[lv-1];
+    startGame({mode:'campaign',level:lv,rival:L.rival,diff:L.diff,rounds:L.rounds,booster:m.booster,timer:m.timer,classic:m.classic!==false,stage:0});
+  }else startGame({mode:m.mode,rival:m.rival,diff:m.diff,rounds:m.rounds,booster:m.booster,timer:m.timer,classic:m.classic!==false,stage:0,mid:Math.random()<.5?'mira':'bruno'})};
 function cardEl(def,{locked=false,count=0,inDeck=false,pressed=false,size=56}={}){
   const b=document.createElement('button');b.className=`kcard r${def.r}${locked?' locked':''}`;b.style.setProperty('--cc',def.col);
   b.setAttribute('aria-pressed',String(pressed));b.setAttribute('aria-label',locked?`Unbekannte ${RARITY[def.r].name} Karte`:`${def.name}, ${RARITY[def.r].name}`);
