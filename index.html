@@ -234,6 +234,9 @@ details.box b{font-weight:600;color:var(--gold)}
     <div class="panel" id="tab-shop" hidden>
       <p class="muted">Münzen verdienst du mit Duellen, Erfolgen, Levelaufstiegen und dem Tagesbonus. Doppelte Karten werden in Münzen umgewandelt.</p>
       <div class="packs" id="packs"></div>
+      <h3>Brett-Designs</h3>
+      <p class="muted">Dauerhafte Freischaltung, einmal gekauft für immer nutzbar.</p>
+      <div class="packs" id="skinShop"></div>
     </div>
     <div class="panel" id="tab-profile" hidden>
       <div class="lvlcard" id="lvlCard"></div>
@@ -248,7 +251,7 @@ details.box b{font-weight:600;color:var(--gold)}
       <label class="toggle"><input type="checkbox" id="setContrast"><span>Kontrastmodus<small>Kräftige Umrisse für alle Steine</small></span></label>
       <label class="toggle"><input type="checkbox" id="setFx"><span>Volle Effekte<small>Partikel, Lichter und Hintergrundanimation</small></span></label>
       <h3>Brett-Design</h3>
-      <div class="seg" id="segSkin"><button data-v="wood">Holz</button><button data-v="marble">Marmor</button><button data-v="night">Mitternacht</button></div>
+      <div class="seg" id="segSkin"></div>
       <h3>Sonstiges</h3>
       <button class="btn" id="bTut">Anleitung ansehen</button>
       <button class="btn ghost" id="bReset">Fortschritt zurücksetzen</button>
@@ -401,8 +404,14 @@ const ACH=[
 ];
 const ACHM=Object.fromEntries(ACH.map(a=>[a.id,a]));
 const PACKS=[
+  {id:'mini',name:'Mini-Pack',price:50,count:1,w:[75,22,3,0],cls:'r0',text:'1 Karte'},
   {id:'std',name:'Kartenpack',price:120,w:[60,28,10,2],cls:'r1',text:'3 Karten'},
   {id:'prem',name:'Meisterpack',price:300,w:[25,40,25,10],cls:'r3',text:'3 Karten, mindestens eine epische',guarantee:2},
+  {id:'legend',name:'Legendärer Tresor',price:600,count:3,w:[5,20,35,40],cls:'r3',text:'3 Karten, garantiert legendär',guarantee:3},
+];
+const SKIN_DEFS=[
+  {id:'wood',name:'Holz',price:0},{id:'marble',name:'Marmor',price:0},{id:'night',name:'Mitternacht',price:0},
+  {id:'gold',name:'Gold-Royal',price:400},{id:'lava',name:'Lava',price:450},
 ];
 const RANKS=[[1,'Bronze','#cd8a52'],[4,'Silber','#c9d0d6'],[7,'Gold','#f3b43c'],[10,'Platin','#9fe1dc'],[15,'Diamant','#8fc4ff'],[20,'Meister','#e8484f']];
 const UPDATE3=['Original-Regeln als Standard: Pfeil aus 4er-Reihe, Bombe aus L/T, Blitz aus 5er-Reihe','Neue Kombos mit dem Blitzstein','Komplette Spieloberfläche in Canvas gezeichnet, auch Spieleranzeige und Booster','Facettierte Edelsteine mit Lichtkanten und Glanz','Booster-Kugel mit Flüssigkeit, in die gesammelte Steine hineinfliegen','Avatare mit Zugtimer-Ring','Pfeil-Projektile, Bomben-Schockwellen und verzweigte Blitze','VS-Intro, Zug-Banner und Kombo-Rufe','Sichtbare Wischgeste des Gegners','Aufprall-Federn, Lichtblitze und animierter Arena-Hintergrund'];
@@ -420,6 +429,7 @@ const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMont
 function defProfile(){return{coins:150,xp:0,owned:{feuerball:1,blitz:1,pinsel:1,werkzeug:1,doppelzug:1},deck:['feuerball','blitz','doppelzug'],
   stats:{games:0,wins:0,losses:0,draws:0,best:0,points:0,chain:0,specials:0,cards:0,tourneys:0,daily:0},ach:{},
   settings:{sound:true,shake:true,fast:false,contrast:false,hints:true,skin:'wood',fx:true},
+  skins:['wood','marble','night'],
   menu:{mode:'rival',rival:'kalle',diff:1,rounds:5,booster:'farbsturm',timer:true,classic:true,campaignLevel:1},daily:{bonus:'',played:'',best:{}},
   campaign:{level:1,stars:{}},tut:false,save:null}}
 function deepMerge(d,o){for(const k in o){if(o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k])&&d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k]))deepMerge(d[k],o[k]);else d[k]=o[k]}return d}
@@ -1166,6 +1176,8 @@ const SKINS={
   marble:{frame:['#f2ece3','#cfc7bc','#9f978c'],tex:'veins',well:'#1d2230',cells:['#2f3646','#384052']},
   night:{frame:['#33467e','#1d2850','#0e1530'],tex:'stars',well:'#050914',cells:['#0f1830','#141f3c']},
   ice:{frame:['#eaf6ff','#bfe3fb','#7fb3d9'],tex:'stars',well:'#0a2235',cells:['#13334d','#1b3f5c']},
+  gold:{frame:['#fff3cf','#f3c75c','#a8791b'],tex:'stars',well:'#1c1406',cells:['#241a08','#332511']},
+  lava:{frame:['#ffd9b0','#e8643a','#7a1e0e'],tex:'stars',well:'#1a0603',cells:['#2a0a04','#3a1006']},
 };
 function buildBg(){
   const EV=activeEvent();
@@ -1598,7 +1610,7 @@ function setTab(t){
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 function segSet(id,val){document.querySelectorAll(`#${id} button`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===String(val))))}
 function segBind(id,fn){document.querySelectorAll(`#${id} button`).forEach(b=>b.onclick=()=>{fn(b.dataset.v);persist();renderMenu()})}
-segBind('segMode',v=>PF.menu.mode=v);segBind('segDiff',v=>PF.menu.diff=+v);segBind('segRounds',v=>PF.menu.rounds=+v);segBind('segSkin',v=>{PF.settings.skin=v});
+segBind('segMode',v=>PF.menu.mode=v);segBind('segDiff',v=>PF.menu.diff=+v);segBind('segRounds',v=>PF.menu.rounds=+v);
 function renderMenu(){
   const li=levelInfo(PF.xp),rk=rankOf(li.lvl);
   $('coinChip').textContent=PF.coins;$('lvlChip').textContent=`Level ${li.lvl} · ${rk[1]}`;
@@ -1670,14 +1682,25 @@ function renderCards(){
 function weighted(w){const tot=w.reduce((a,b)=>a+b,0);let r=Math.random()*tot;for(let i=0;i<w.length;i++){if((r-=w[i])<0)return i}return 0}
 function renderShop(){
   const el=$('packs');
-  el.innerHTML=PACKS.map(pk=>`<div class="pack"><div class="vis ${pk.cls}"><span></span><span></span><span></span></div><b>${pk.name}</b><span class="odds">${pk.text}<br>${pk.w.map((x,i)=>`${RARITY[i].name[0]} ${x}%`).join(' · ')}</span><button class="btn primary" data-p="${pk.id}" ${PF.coins<pk.price?'disabled':''}><span style="display:flex;align-items:center;gap:6px"><span class="coin-ico"></span>${pk.price}</span></button></div>`).join('');
+  el.innerHTML=PACKS.map(pk=>{const n=Math.min(pk.count||3,3);return`<div class="pack"><div class="vis ${pk.cls}">${'<span></span>'.repeat(n)}</div><b>${pk.name}</b><span class="odds">${pk.text}<br>${pk.w.map((x,i)=>`${RARITY[i].name[0]} ${x}%`).join(' · ')}</span><button class="btn primary" data-p="${pk.id}" ${PF.coins<pk.price?'disabled':''}><span style="display:flex;align-items:center;gap:6px"><span class="coin-ico"></span>${pk.price}</span></button></div>`}).join('');
   el.querySelectorAll('button').forEach(b=>b.onclick=()=>openPack(PACKS.find(p=>p.id===b.dataset.p)));
+  const sk=$('skinShop');
+  sk.innerHTML=SKIN_DEFS.filter(s=>s.price>0).map(s=>{
+    const owned=PF.skins.includes(s.id),S=SKINS[s.id];
+    return`<div class="pack"><div class="vis" style="width:76px;height:96px;border-radius:10px;background:linear-gradient(160deg,${S.frame[0]},${S.frame[1]},${S.frame[2]})"></div><b>${esc(s.name)}</b><span class="odds">Dauerhaftes Brett-Design</span><button class="btn ${owned?'ghost':'primary'}" data-s="${s.id}" ${owned||PF.coins<s.price?'disabled':''}>${owned?'Freigeschaltet':`<span style="display:flex;align-items:center;gap:6px"><span class="coin-ico"></span>${s.price}</span>`}</button></div>`;
+  }).join('');
+  sk.querySelectorAll('button[data-s]').forEach(b=>b.onclick=()=>buySkin(SKIN_DEFS.find(s=>s.id===b.dataset.s)));
+}
+function buySkin(def){
+  if(PF.skins.includes(def.id))return;
+  if(PF.coins<def.price){toast('Nicht genug Münzen.');return}
+  PF.coins-=def.price;PF.skins.push(def.id);persist();sfx('coin');toast(`${def.name} freigeschaltet!`);renderMenu();
 }
 function openPack(pk){
   if(PF.coins<pk.price){toast('Nicht genug Münzen.');return}
-  PF.coins-=pk.price;const got=[];
-  for(let i=0;i<3;i++){
-    let r=weighted(pk.w);if(pk.guarantee!=null&&i===2&&!got.some(g=>CARD[g.id].r>=pk.guarantee))r=Math.max(r,pk.guarantee);
+  PF.coins-=pk.price;const got=[];const count=pk.count||3;
+  for(let i=0;i<count;i++){
+    let r=weighted(pk.w);if(pk.guarantee!=null&&i===count-1&&!got.some(g=>CARD[g.id].r>=pk.guarantee))r=Math.max(r,pk.guarantee);
     const pool=CARDS.filter(c=>c.r===r),c=pool[rndM(pool.length)],dup=!!PF.owned[c.id];
     PF.owned[c.id]=(PF.owned[c.id]||0)+1;let refund=0;if(dup){refund=[15,30,60,120][r];PF.coins+=refund}
     got.push({id:c.id,dup,refund});
@@ -1697,7 +1720,11 @@ function renderProfile(){
   $('stats').innerHTML=items.map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
   $('achs').innerHTML=ACH.map(a=>`<div class="ach ${PF.ach[a.id]?'':'locked'}"><span class="medal"></span><div><b>${a.name}</b><small>${a.text}${PF.ach[a.id]?` · erreicht am ${PF.ach[a.id]}`:''}</small></div></div>`).join('');
 }
-function renderOptions(){const s=PF.settings;$('setSound').checked=s.sound;$('setShake').checked=s.shake;$('setFast').checked=s.fast;$('setHints').checked=s.hints;$('setContrast').checked=s.contrast;$('setFx').checked=s.fx!==false;segSet('segSkin',s.skin)}
+function renderOptions(){
+  const s=PF.settings;$('setSound').checked=s.sound;$('setShake').checked=s.shake;$('setFast').checked=s.fast;$('setHints').checked=s.hints;$('setContrast').checked=s.contrast;$('setFx').checked=s.fx!==false;
+  $('segSkin').innerHTML=SKIN_DEFS.filter(sk=>PF.skins.includes(sk.id)).map(sk=>`<button data-v="${sk.id}" aria-pressed="${s.skin===sk.id}">${esc(sk.name)}</button>`).join('');
+  $('segSkin').querySelectorAll('button').forEach(b=>b.onclick=()=>{PF.settings.skin=b.dataset.v;persist();renderOptions()});
+}
 [['setSound','sound'],['setShake','shake'],['setFast','fast'],['setHints','hints'],['setContrast','contrast'],['setFx','fx']].forEach(([id,k])=>$(id).onchange=e=>{PF.settings[k]=e.target.checked;if(k==='sound'&&e.target.checked){unlockAudio();sfx('coin')}persist()});
 $('bTut').onclick=()=>showTut(true);
 $('bReset').onclick=()=>confirmBox('Fortschritt zurücksetzen?','Münzen, Karten, Level, Statistik, Erfolge und der gespeicherte Spielstand werden gelöscht.',()=>{PF=defProfile();persist();selCard=null;renderMenu();toast('Fortschritt zurückgesetzt.')});
