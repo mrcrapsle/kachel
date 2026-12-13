@@ -237,6 +237,9 @@ details.box b{font-weight:600;color:var(--gold)}
       <h3>Brett-Designs</h3>
       <p class="muted">Dauerhafte Freischaltung, einmal gekauft für immer nutzbar.</p>
       <div class="packs" id="skinShop"></div>
+      <h3>Premium · Münzen kaufen</h3>
+      <p class="muted">Vorschau für echte Käufe mit echtem Geld. In dieser Testversion noch nicht aktiv – es wird nichts abgebucht.</p>
+      <div class="packs" id="premiumShop"></div>
     </div>
     <div class="panel" id="tab-profile" hidden>
       <div class="lvlcard" id="lvlCard"></div>
@@ -412,6 +415,12 @@ const PACKS=[
 const SKIN_DEFS=[
   {id:'wood',name:'Holz',price:0},{id:'marble',name:'Marmor',price:0},{id:'night',name:'Mitternacht',price:0},
   {id:'gold',name:'Gold-Royal',price:400},{id:'lava',name:'Lava',price:450},
+];
+const PREMIUM=[
+  {id:'p1',coins:500,price:'0,99 €'},
+  {id:'p2',coins:1200,price:'1,99 €',tag:'+20% Bonus'},
+  {id:'p3',coins:3000,price:'4,99 €',tag:'+35% Bonus'},
+  {id:'p4',coins:7000,price:'9,99 €',tag:'Bestes Angebot'},
 ];
 const RANKS=[[1,'Bronze','#cd8a52'],[4,'Silber','#c9d0d6'],[7,'Gold','#f3b43c'],[10,'Platin','#9fe1dc'],[15,'Diamant','#8fc4ff'],[20,'Meister','#e8484f']];
 const UPDATE3=['Original-Regeln als Standard: Pfeil aus 4er-Reihe, Bombe aus L/T, Blitz aus 5er-Reihe','Neue Kombos mit dem Blitzstein','Komplette Spieloberfläche in Canvas gezeichnet, auch Spieleranzeige und Booster','Facettierte Edelsteine mit Lichtkanten und Glanz','Booster-Kugel mit Flüssigkeit, in die gesammelte Steine hineinfliegen','Avatare mit Zugtimer-Ring','Pfeil-Projektile, Bomben-Schockwellen und verzweigte Blitze','VS-Intro, Zug-Banner und Kombo-Rufe','Sichtbare Wischgeste des Gegners','Aufprall-Federn, Lichtblitze und animierter Arena-Hintergrund'];
@@ -1690,6 +1699,9 @@ function renderShop(){
     return`<div class="pack"><div class="vis" style="width:76px;height:96px;border-radius:10px;background:linear-gradient(160deg,${S.frame[0]},${S.frame[1]},${S.frame[2]})"></div><b>${esc(s.name)}</b><span class="odds">Dauerhaftes Brett-Design</span><button class="btn ${owned?'ghost':'primary'}" data-s="${s.id}" ${owned||PF.coins<s.price?'disabled':''}>${owned?'Freigeschaltet':`<span style="display:flex;align-items:center;gap:6px"><span class="coin-ico"></span>${s.price}</span>`}</button></div>`;
   }).join('');
   sk.querySelectorAll('button[data-s]').forEach(b=>b.onclick=()=>buySkin(SKIN_DEFS.find(s=>s.id===b.dataset.s)));
+  const pr=$('premiumShop');
+  pr.innerHTML=PREMIUM.map(p=>`<div class="pack"><div class="vis" style="width:76px;height:96px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#4a3a12,var(--ink));border:3px solid #f3c75c"><span class="coin-ico" style="width:34px;height:34px"></span></div><b>${p.coins} Münzen</b><span class="odds">${p.tag?esc(p.tag)+'<br>':''}Echtgeld-Kauf</span><button class="btn primary" data-pr="${p.id}">${p.price}</button></div>`).join('');
+  pr.querySelectorAll('button[data-pr]').forEach(b=>b.onclick=()=>toast('Testversion: Echte Käufe sind hier noch nicht aktiv. Es wird kein Geld abgebucht.'));
 }
 function buySkin(def){
   if(PF.skins.includes(def.id))return;
